@@ -2,3 +2,6 @@ build/
 build-tools/
 dist/
 .DS_Store
+build-mac/
+build-log.txt
+.building/
