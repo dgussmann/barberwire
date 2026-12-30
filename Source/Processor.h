@@ -61,9 +61,12 @@ public:
     std::array<Curve, kNumLfos> curves;              // message thread only
     std::array<LfoShared, kNumLfos> lfoShared;
     std::array<std::atomic<float>, kNumParams> live; // modulated values, for the display
-    std::atomic<float> liveRotation { 0 }, outPeak { 0 };
+    std::atomic<float> liveRotation { 0 }, outPeak { 0 }, inPeak { 0 };
     std::atomic<int> trigCount { 0 }, version { 0 }; // version bumps when non-parameter state changes
     int currentPreset = 0;
+    juce::String presetName { "Init" };              // message thread only; what the preset menu shows
+    static juce::File presetFolder();
+    bool loadPresetFile (const juce::File&);
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();

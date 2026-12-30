@@ -195,6 +195,16 @@ void Processor::process (float* const* x, int n, bool trig)
     }
     updateValues();
 
+    // Never let a broken or absurdly hot input into the filters: they would take seconds to settle afterwards.
+    float inPk = 0;
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < n; ++i)
+        {
+            float& v = x[c][i]; if (! std::isfinite (v)) v = 0; v = juce::jlimit (-32.0f, 32.0f, v);
+            inPk = juce::jmax (inPk, std::abs (v));
+        }
+    inPeak.store (juce::jmax (inPk, inPeak.load (std::memory_order_relaxed)), std::memory_order_relaxed);
+
     // --- notch rotation (this is the barberpole: one turn moves every notch along by one)
     const int rm = (int) val[pRateMode];
     if (trig && val[pRateTrig] > 0.5f) { rot = 0; rotTrigPpq = ppq; }
@@ -298,6 +308,11 @@ void Processor::process (float* const* x, int n, bool trig)
         for (int c = 0; c < 2; ++c) x[c][i] = side[c][i] + midDry[c][i] + m * (w * mid[c][i] - midDry[c][i]);
     }
 
+    // the rack can mask trouble (a clipper turns "huge" into "loud but finite"), so check the core here
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < n; ++i)
+            if (! std::isfinite (x[c][i]) || std::abs (x[c][i]) > 1000.0f) { clearDsp(); for (int k = 0; k < 2; ++k) std::fill (x[k], x[k] + n, 0.0f); c = 2; break; }
+
     // --- rack
     const int onIds[4] = { pFiltOn, pDistOn, pOttOn, pEqOn };
     for (int id : getFxOrder())
@@ -397,7 +412,7 @@ void Processor::setParam (int p, float v)
 juce::ValueTree Processor::saveState()
 {
     juce::ValueTree root ("BARBERWIRE");
-    root.setProperty ("version", 1, nullptr); root.setProperty ("preset", currentPreset, nullptr); root.setProperty ("fxorder", fxOrder.load(), nullptr);
+    root.setProperty ("version", 1, nullptr); root.setProperty ("preset", currentPreset, nullptr); root.setProperty ("name", presetName, nullptr); root.setProperty ("fxorder", fxOrder.load(), nullptr);
     root.appendChild (apvts.copyState(), nullptr);
     for (int l = 0; l < kNumLfos; ++l)
     {
@@ -415,6 +430,7 @@ void Processor::loadState (const juce::ValueTree& root)
     if (auto p = root.getChildWithName ("PARAMS"); p.isValid()) apvts.replaceState (p.createCopy());
     const int o = root.getProperty ("fxorder", 0x3210); setFxOrder ({ o & 15, (o >> 4) & 15, (o >> 8) & 15, (o >> 12) & 15 });
     currentPreset = juce::jlimit (0, getNumPrograms() - 1, (int) root.getProperty ("preset", 0));
+    presetName = root.getProperty ("name", getProgramName (currentPreset)).toString();
     int l = 0;
     for (auto t : root)
         if (t.hasType ("LFO") && l < kNumLfos)
@@ -469,7 +485,7 @@ const juce::String Processor::getProgramName (int i) { return factoryPresets()[(
 void Processor::setCurrentProgram (int i)
 {
     if (i < 0 || i >= getNumPrograms()) return;
-    initialise(); currentPreset = i;
+    initialise(); currentPreset = i; presetName = factoryPresets()[(size_t) i].name;
     for (auto& tok : juce::StringArray::fromTokens (factoryPresets()[(size_t) i].spec, " ", ""))
     {
         if (tok.contains ("~"))
@@ -495,7 +511,7 @@ void Processor::randomise()
     auto u = [&] (float a, float b) { return a + (b - a) * r.nextFloat(); };
     auto expo = [&] (float a, float b) { return a * std::pow (b / a, r.nextFloat()); };
     auto chance = [&] (float p) { return r.nextFloat() < p; };
-    const int keep = currentPreset; initialise(); currentPreset = keep;
+    const int keep = currentPreset; initialise(); currentPreset = keep; presetName = "Random";
 
     setParam (pRate, chance (0.3f) ? 0.0f : (chance (0.5f) ? -1.0f : 1.0f) * expo (0.05f, 4.0f));
     if (chance (0.35f)) setParam (pRateMode, (float) (2 + r.nextInt (8)));
@@ -528,6 +544,24 @@ void Processor::randomise()
         if (*raw[pFiltOn] > 0.5f && chance (0.5f)) setMod (l, chance (0.6f) ? pFiltCut : pFiltVar, u (-0.4f, 0.4f));
     }
     ++version;
+}
+
+juce::File Processor::presetFolder()
+{
+   #if JUCE_MAC
+    return juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Audio/Presets/dgussmann/Barberwire");
+   #else
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("dgussmann/Barberwire");
+   #endif
+}
+
+bool Processor::loadPresetFile (const juce::File& f)
+{
+    auto x = juce::parseXML (f);
+    if (x == nullptr || ! x->hasTagName ("BARBERWIRE")) return false;
+    loadState (juce::ValueTree::fromXml (*x));
+    presetName = f.getFileNameWithoutExtension(); ++version;
+    return true;
 }
 
 juce::AudioProcessorEditor* Processor::createEditor() { return new Editor (*this); }

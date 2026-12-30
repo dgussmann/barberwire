@@ -153,6 +153,8 @@ private:
     void layoutRack (bool animate);
     void layoutContent();
     void refreshPresets();
+    void pickPreset (int id);
+    juce::Array<juce::File> userPresets;
     void savePreset(); void loadPreset();
     Knob& knob (int p);
 

@@ -354,9 +354,9 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p)
         for (juce::Component* k : { (juce::Component*) c.rate.get(), (juce::Component*) c.mode.get(), (juce::Component*) c.trig.get(), (juce::Component*) c.offset.get(), (juce::Component*) c.smooth.get() }) content.addChildComponent (k);
         cards.push_back (std::make_unique<FxCard> (*this, i)); add (*cards.back());
     }
-    for (int i = 0; i < p.getNumPrograms(); ++i) presets.addItem (p.getProgramName (i), i + 1);
-    presets.setTitle ("Preset"); presets.onChange = [this] { if (const int i = presets.getSelectedId() - 1; i >= 0) { proc.setCurrentProgram (i); proc.updateHostDisplay(); } };
-    auto step = [this] (int d) { const int n = proc.getNumPrograms(); presets.setSelectedId ((proc.currentPreset + d + n) % n + 1); };
+    refreshPresets();
+    presets.setTitle ("Preset"); presets.onChange = [this] { pickPreset (presets.getSelectedId()); };
+    auto step = [this] (int d) { const int n = presets.getNumItems(), at = presets.getSelectedItemIndex(); presets.setSelectedItemIndex (at < 0 ? 0 : (at + d + n) % n); };
     prev.onClick = [step] { step (-1); }; next.onClick = [step] { step (1); };
     random.onClick = [this] { proc.randomise(); setHint ("New settings and LFO connections. Trigger settings stay as they were."); };
     save.onClick = [this] { savePreset(); }; load.onClick = [this] { loadPreset(); };
@@ -367,6 +367,9 @@ Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p)
     for (juce::Component* c : { (juce::Component*) &presets, (juce::Component*) &prev, (juce::Component*) &next, (juce::Component*) &random, (juce::Component*) &save, (juce::Component*) &load, (juce::Component*) &shapes, (juce::Component*) &hint }) add (*c);
     setHint ("Drag an LFO onto any knob to connect it. Option-drag (Alt) a knob to set how much.");
     layoutContent(); selectLfo (0);
+    // leave the keyboard to the host, so playing notes from the computer keyboard keeps working
+    std::function<void (juce::Component&)> noFocus = [&] (juce::Component& c) { c.setWantsKeyboardFocus (false); c.setMouseClickGrabsKeyboardFocus (false); for (auto* k : c.getChildren()) noFocus (*k); };
+    noFocus (*this);
     setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) kW / kH); setResizeLimits (kW * 7 / 10, kH * 7 / 10, kW * 2, kH * 2);
     setSize (kW, kH); startTimerHz (30);
 }
@@ -423,11 +426,11 @@ void Editor::selectLfo (int i)
 void Editor::timerCallback()
 {
     const int v = proc.version.load();
-    if (v != seenVersion) { seenVersion = v; layoutRack (true); presets.setSelectedId (proc.currentPreset + 1, juce::dontSendNotification); content.repaint(); }
+    if (v != seenVersion) { seenVersion = v; layoutRack (true); refreshPresets(); content.repaint(); }
     const bool d = isDragAndDropActive(); if (d != lfoDragging) { lfoDragging = d; content.repaint(); }
     if (const int t = proc.trigCount.load(); t != seenTrig) { seenTrig = t; trigFlash = 5; }
     if (trigFlash > 0) { --trigFlash; content.repaint (470, 412, 30, 24); }
-    display.repaint(); pad.repaint(); curve.repaint(); content.repaint (960, 14, 100, 26);
+    display.repaint(); pad.repaint(); curve.repaint(); content.repaint (800, 10, 260, 36);
     // cards repaint their knobs through refresh()
     std::function<void (juce::Component&)> walk = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* n = dynamic_cast<Knob*> (k)) n->refresh(); else walk (*k); } };
     walk (content);
@@ -438,9 +441,13 @@ void Editor::paintContent (Graphics& g)
     { juce::Graphics::ScopedSaveState s (g); juce::Path clip; clip.addRoundedRectangle (16, 11, 14, 30, 6); g.reduceClipRegion (clip); g.fillAll (col::cream);
       for (int i = -2; i < 6; ++i) { const float y = (float) i * 9; juce::Path p; p.addQuadrilateral (14, y + 12, 32, y + 2, 32, y + 7, 14, y + 17); g.setColour (i % 2 ? col::lfo[1] : col::lfo[0]); g.fillPath (p); } }
     g.setColour (col::ink); g.drawRoundedRectangle (16, 11, 14, 30, 6, 1.4f); g.setFont (Look::font (25, true)); g.drawText ("Barberwire", 40, 10, 200, 32, Justification::centredLeft);
-    const float pk = proc.outPeak.exchange (0.0f), db = 20 * std::log10 (pk + 1.0e-6f); Rectangle<float> m (964, 23, 90, 7);
-    g.setColour (col::line); g.fillRoundedRectangle (m, 3); g.setColour (db > 0 ? col::lfo[0] : col::lfo[3]); g.fillRoundedRectangle (m.withWidth (m.getWidth() * juce::jlimit (0.0f, 1.0f, (db + 48) / 48)), 3);
-    g.setColour (col::faint); g.setFont (Look::font (12)); g.drawText ("Out", 930, 18, 30, 16, Justification::centredLeft);
+    auto meter = [&] (std::atomic<float>& src, float x, const char* name)
+    {
+        const float db = 20 * std::log10 (src.exchange (0.0f) + 1.0e-6f); Rectangle<float> m (x + 28, 23, 80, 7);
+        g.setColour (col::line); g.fillRoundedRectangle (m, 3); g.setColour (db > 0 ? col::lfo[0] : col::lfo[3]); g.fillRoundedRectangle (m.withWidth (m.getWidth() * juce::jlimit (0.0f, 1.0f, (db + 48) / 48)), 3);
+        g.setColour (col::faint); g.setFont (Look::font (12)); g.drawText (name, (int) x, 18, 26, 16, Justification::centredLeft);
+    };
+    meter (proc.inPeak, 812, "In"); meter (proc.outPeak, 940, "Out");
     auto card = [&] (int x, int y, int w, int h, const char* t)
     {
         Rectangle<float> r ((float) x + 0.5f, (float) y + 0.5f, (float) w - 1, (float) h - 1); g.setColour (col::card); g.fillRoundedRectangle (r, 6); g.setColour (col::line); g.drawRoundedRectangle (r, 6, 1);
@@ -452,33 +459,48 @@ void Editor::paintContent (Graphics& g)
 }
 
 // ------------------------------------------------------------------ preset files
-static juce::File presetDir()
+void Editor::refreshPresets()
 {
-   #if JUCE_MAC
-    auto d = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Audio/Presets/dgussmann/Barberwire");
-   #else
-    auto d = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("dgussmann/Barberwire");
-   #endif
-    return d;
+    userPresets.clear(); Processor::presetFolder().findChildFiles (userPresets, juce::File::findFiles, true, "*.barberwire"); userPresets.sort();
+    presets.clear (juce::dontSendNotification);
+    if (! userPresets.isEmpty()) presets.addSectionHeading ("My presets");
+    for (int i = 0; i < userPresets.size(); ++i) presets.addItem (userPresets[i].getFileNameWithoutExtension(), 1000 + i);
+    presets.addSectionHeading ("Built-in");
+    for (int i = 0; i < proc.getNumPrograms(); ++i) presets.addItem (proc.getProgramName (i), i + 1);
+    int id = 0;
+    for (int i = 0; i < userPresets.size(); ++i) if (userPresets[i].getFileNameWithoutExtension() == proc.presetName) id = 1000 + i;
+    if (id == 0 && proc.presetName == proc.getProgramName (proc.currentPreset)) id = proc.currentPreset + 1;
+    presets.setTextWhenNothingSelected (proc.presetName); presets.setSelectedId (id, juce::dontSendNotification);
+}
+void Editor::pickPreset (int id)
+{
+    if (id >= 1000 && id - 1000 < userPresets.size())
+    {
+        const auto f = userPresets[id - 1000];
+        setHint (proc.loadPresetFile (f) ? "Loaded " + f.getFileNameWithoutExtension() + "." : "Couldn't read that preset file.");
+    }
+    else if (id > 0) proc.setCurrentProgram (id - 1);
+    else return;
+    proc.updateHostDisplay();
 }
 void Editor::savePreset()
 {
-    presetDir().createDirectory();
-    chooser = std::make_unique<juce::FileChooser> ("Save preset", presetDir().getChildFile ("My preset.barberwire"), "*.barberwire");
+    Processor::presetFolder().createDirectory();
+    chooser = std::make_unique<juce::FileChooser> ("Save preset", Processor::presetFolder().getChildFile ("My preset.barberwire"), "*.barberwire");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [safe = juce::Component::SafePointer<Editor> (this)] (const juce::FileChooser& c)
     {
-        if (safe == nullptr || c.getResult() == juce::File()) return; auto f = c.getResult().withFileExtension ("barberwire"); auto x = safe->proc.saveState().createXml();
+        if (safe == nullptr || c.getResult() == juce::File()) return; auto f = c.getResult().withFileExtension ("barberwire"); safe->proc.presetName = f.getFileNameWithoutExtension(); ++safe->proc.version; auto x = safe->proc.saveState().createXml();
         safe->setHint (x != nullptr && x->writeTo (f) ? "Saved " + f.getFileNameWithoutExtension() + "." : "Couldn't save the preset there. Try another folder.");
     });
 }
 void Editor::loadPreset()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Load preset", presetDir(), "*.barberwire");
+    chooser = std::make_unique<juce::FileChooser> ("Load preset", Processor::presetFolder(), "*.barberwire");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<Editor> (this)] (const juce::FileChooser& c)
     {
-        if (safe == nullptr || c.getResult() == juce::File()) return; auto x = juce::parseXML (c.getResult());
-        if (x == nullptr || ! x->hasTagName ("BARBERWIRE")) { safe->setHint ("That file isn't a Barberwire preset."); return; }
-        safe->proc.loadState (juce::ValueTree::fromXml (*x)); safe->setHint ("Loaded " + c.getResult().getFileNameWithoutExtension() + ".");
+        if (safe == nullptr || c.getResult() == juce::File()) return; 
+        if (! safe->proc.loadPresetFile (c.getResult())) { safe->setHint ("That file isn't a Barberwire preset."); return; }
+        safe->setHint ("Loaded " + c.getResult().getFileNameWithoutExtension() + ".");
     });
 }
 }

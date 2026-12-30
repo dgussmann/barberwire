@@ -43,6 +43,11 @@ int main (int argc, char** argv)
     // state survives a save and reload, bit for bit
     p.setCurrentProgram (7); p.setFxOrder ({ 2, 0, 3, 1 }); juce::MemoryBlock mb; p.getStateInformation (mb); Processor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
     auto a = render (p, 1), b = render (q, 1); check (a.left == b.left && q.getFxOrder() == p.getFxOrder(), "saved state reloads to identical audio");
+    // loading a preset file mid-playback, and recovery from a broken input
+    { auto f = juce::File::createTempFile (".barberwire"); p.setCurrentProgram (7); p.saveState().createXml()->writeTo (f); Processor z; z.setCurrentProgram (0); render (z, 0.5);
+      const bool okLoad = z.loadPresetFile (f); juce::AudioBuffer<float> hot (2, 480); juce::MidiBuffer m; double e = 0; double ph = 0;
+      for (int k = 0; k < 60; ++k) { for (int i = 0; i < 480; ++i) { ph = std::fmod (ph + 55.0 / 48000, 1.0); float v = (float) (0.4 * ph - 0.2); if (k < 10) v = i % 5 ? v * 1.0e30f : std::nanf (""); hot.setSample (0, i, v); hot.setSample (1, i, v); } z.processBlock (hot, m); if (k >= 20) for (int i = 0; i < 480; ++i) e += hot.getSample (0, i) * hot.getSample (0, i); }
+      e = 10 * std::log10 (e / 19200 + 1e-12); check (okLoad && z.presetName == f.getFileNameWithoutExtension() && std::isfinite (e) && e > -30, "preset file loads while running and recovers from a broken input (" + juce::String (e, 1) + " dB)"); f.deleteFile(); }
     // triggers
     p.setCurrentProgram (9); p.trigCount = 0; render (p, 4); check (p.trigCount == 8, "audio trigger fires once per hit (" + juce::String (p.trigCount.load()) + " of 8)");
     p.apvts.getParameter ("trigsrc")->setValueNotifyingHost (1); p.trigCount = 0; render (p, 4, true, false); check (p.trigCount == 8, "MIDI trigger fires once per note (" + juce::String (p.trigCount.load()) + " of 8)");
