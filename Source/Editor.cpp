@@ -3,6 +3,11 @@
 
 namespace bw
 {
+#if JUCE_MAC
+void returnKeyboardToHost();     // MacFocus.mm
+#else
+static void returnKeyboardToHost() {}
+#endif
 using juce::Graphics; using juce::Rectangle; using juce::MouseEvent; using juce::Justification;
 static const Def& def (int p) { return defs()[(size_t) p]; }
 
@@ -461,12 +466,14 @@ void Editor::paintContent (Graphics& g)
 // ------------------------------------------------------------------ preset files
 void Editor::refreshPresets()
 {
-    userPresets.clear(); Processor::presetFolder().findChildFiles (userPresets, juce::File::findFiles, true, "*.barberwire"); userPresets.sort();
+    userPresets.clear(); Processor::presetFolder().findChildFiles (userPresets, juce::File::findFiles, false, "*.barberwire"); userPresets.sort();
     presets.clear (juce::dontSendNotification);
     if (! userPresets.isEmpty()) presets.addSectionHeading ("My presets");
     for (int i = 0; i < userPresets.size(); ++i) presets.addItem (userPresets[i].getFileNameWithoutExtension(), 1000 + i);
-    presets.addSectionHeading ("Built-in");
-    for (int i = 0; i < proc.getNumPrograms(); ++i) presets.addItem (proc.getProgramName (i), i + 1);
+    presets.addSectionHeading ("Dubstep");
+    for (int i = kFirstDubstep; i < proc.getNumPrograms(); ++i) presets.addItem (proc.getProgramName (i), i + 1);
+    presets.addSectionHeading ("General");
+    for (int i = 0; i < kFirstDubstep; ++i) presets.addItem (proc.getProgramName (i), i + 1);
     int id = 0;
     for (int i = 0; i < userPresets.size(); ++i) if (userPresets[i].getFileNameWithoutExtension() == proc.presetName) id = 1000 + i;
     if (id == 0 && proc.presetName == proc.getProgramName (proc.currentPreset)) id = proc.currentPreset + 1;
@@ -489,6 +496,7 @@ void Editor::savePreset()
     chooser = std::make_unique<juce::FileChooser> ("Save preset", Processor::presetFolder().getChildFile ("My preset.barberwire"), "*.barberwire");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [safe = juce::Component::SafePointer<Editor> (this)] (const juce::FileChooser& c)
     {
+        returnKeyboardToHost();
         if (safe == nullptr || c.getResult() == juce::File()) return; auto f = c.getResult().withFileExtension ("barberwire"); safe->proc.presetName = f.getFileNameWithoutExtension(); ++safe->proc.version; auto x = safe->proc.saveState().createXml();
         safe->setHint (x != nullptr && x->writeTo (f) ? "Saved " + f.getFileNameWithoutExtension() + "." : "Couldn't save the preset there. Try another folder.");
     });
@@ -498,6 +506,7 @@ void Editor::loadPreset()
     chooser = std::make_unique<juce::FileChooser> ("Load preset", Processor::presetFolder(), "*.barberwire");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<Editor> (this)] (const juce::FileChooser& c)
     {
+        returnKeyboardToHost();
         if (safe == nullptr || c.getResult() == juce::File()) return; 
         if (! safe->proc.loadPresetFile (c.getResult())) { safe->setHint ("That file isn't a Barberwire preset."); return; }
         safe->setHint ("Loaded " + c.getResult().getFileNameWithoutExtension() + ".");

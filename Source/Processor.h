@@ -102,4 +102,5 @@ private:
 
 struct PresetInfo { const char* name; const char* spec; };
 const std::vector<PresetInfo>& factoryPresets();
+constexpr int kFirstDubstep = 14;
 }

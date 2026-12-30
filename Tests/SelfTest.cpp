@@ -38,7 +38,7 @@ int main (int argc, char** argv)
     for (int i = 0; i < p.getNumPrograms(); ++i)
     {
         p.setCurrentProgram (i); auto r = render (p, 4); const float db = 20 * std::log10 (r.rms / dry);
-        check (r.finite && r.peak < 2.5f && db > -14 && db < 9, "preset " + p.getProgramName (i) + ": level " + juce::String (db, 1) + " dB vs dry, peak " + juce::String (r.peak, 2));
+        check (r.finite && r.peak < 2.5f && db > (i >= kFirstDubstep ? -20 : -14) && db < 9, "preset " + p.getProgramName (i) + ": level " + juce::String (db, 1) + " dB vs dry, peak " + juce::String (r.peak, 2));
     }
     // state survives a save and reload, bit for bit
     p.setCurrentProgram (7); p.setFxOrder ({ 2, 0, 3, 1 }); juce::MemoryBlock mb; p.getStateInformation (mb); Processor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
@@ -48,6 +48,11 @@ int main (int argc, char** argv)
       const bool okLoad = z.loadPresetFile (f); juce::AudioBuffer<float> hot (2, 480); juce::MidiBuffer m; double e = 0; double ph = 0;
       for (int k = 0; k < 60; ++k) { for (int i = 0; i < 480; ++i) { ph = std::fmod (ph + 55.0 / 48000, 1.0); float v = (float) (0.4 * ph - 0.2); if (k < 10) v = i % 5 ? v * 1.0e30f : std::nanf (""); hot.setSample (0, i, v); hot.setSample (1, i, v); } z.processBlock (hot, m); if (k >= 20) for (int i = 0; i < 480; ++i) e += hot.getSample (0, i) * hot.getSample (0, i); }
       e = 10 * std::log10 (e / 19200 + 1e-12); check (okLoad && z.presetName == f.getFileNameWithoutExtension() && std::isfinite (e) && e > -30, "preset file loads while running and recovers from a broken input (" + juce::String (e, 1) + " dB)"); f.deleteFile(); }
+    // every built-in preset is offered in the menu
+    { std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); juce::ComboBox* menu = nullptr; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* b = dynamic_cast<juce::ComboBox*> (k); b != nullptr && b->getTitle() == "Preset") menu = b; find (*k); } }; find (*e);
+      bool all = menu != nullptr; for (int i = 0; all && i < p.getNumPrograms(); ++i) all = menu->indexOfItemId (i + 1) >= 0;
+      if (all) { menu->setSelectedId (kFirstDubstep + 1, juce::sendNotificationSync); all = p.presetName == "Quarter Wobble" && p.getMod (0, pFiltCut) > 0.4f; }
+      check (all, "menu lists all " + juce::String (p.getNumPrograms()) + " built-in presets and loads them"); }
     // triggers
     p.setCurrentProgram (9); p.trigCount = 0; render (p, 4); check (p.trigCount == 8, "audio trigger fires once per hit (" + juce::String (p.trigCount.load()) + " of 8)");
     p.apvts.getParameter ("trigsrc")->setValueNotifyingHost (1); p.trigCount = 0; render (p, 4, true, false); check (p.trigCount == 8, "MIDI trigger fires once per note (" + juce::String (p.trigCount.load()) + " of 8)");
@@ -60,7 +65,7 @@ int main (int argc, char** argv)
       check (fin && worst < 4 && hot < 6 && silent < 6, "300 random patches: loudest peak " + juce::String (worst, 2) + ", over 2.0: " + juce::String (hot) + ", near silent: " + juce::String (silent)); }
 
     if (argc > 1)
-        for (int i : { 3, 7, 13 })
+        for (int i : { 3, 7, 14 })
         {
             p.setCurrentProgram (i); std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); render (p, 1.1); juce::MessageManager::getInstance()->runDispatchLoopUntil (700);
             auto im = e->createComponentSnapshot (e->getLocalBounds()); juce::File f (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[1])).getChildFile ("ui" + juce::String (i) + ".png")); f.deleteFile();

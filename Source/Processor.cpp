@@ -458,7 +458,7 @@ void Processor::initialise()
     setFxOrder ({ 0, 1, 2, 3 }); ++version;
 }
 
-// "id=value" sets a parameter, "id~N:amount" routes LFO N, "shapeN=index" picks a curve, "order=0123" orders the rack
+// "curveN=x,y,tension;..." draws a curve, "id=value" sets a parameter, "id~N:amount" routes LFO N, "shapeN=index" picks a curve, "order=0123" orders the rack
 const std::vector<PresetInfo>& factoryPresets()
 {
     static const std::vector<PresetInfo> p {
@@ -475,7 +475,20 @@ const std::vector<PresetInfo>& factoryPresets()
         { "Resonant Drone", "output=3 rate=0.05 fbamount=92 fbdelay=9.1 notches=3 freq=500 delay=0 spread=30 fbdelay~2:0.02 lfo2mode=2 mix=70 filton=1 filttype=0 filtcut=6000" },
         { "Digital Rain", "rate=0 phase~1:1 lfo1mode=11 shape1=7 lfo1smooth=0 delay=2.4 notches=7 freq=2400 stack=2 diston=1 disttype=5 distdrive=10 distout=0 distmix=30 spread=90 wetgain=2" },
         { "Wide Shimmer", "rate=0.4 spread=180 notches=4 freq=5000 pinch=0.5 delay=0.25 mix=60 bandon=1 bandlo=400 bandhi=18000" },
-        { "Folded Siren", "output=3 rate=2.5 stretch=300 notches=8 freq=600 fbamount=65 fbdelay=2.7 diston=1 disttype=3 distdrive=12 distout=-8 order=1023 filton=1 filttype=1 filtcut=5000 filtcut~1:-0.35 lfo1mode=5 stack=2" } };
+        { "Folded Siren", "output=3 rate=2.5 stretch=300 notches=8 freq=600 fbamount=65 fbdelay=2.7 diston=1 disttype=3 distdrive=12 distout=-8 order=1023 filton=1 filttype=1 filtcut=5000 filtcut~1:-0.35 lfo1mode=5 stack=2" },
+        // dubstep set, from kFirstDubstep on
+        { "Quarter Wobble", "rate=0.1 notches=3 freq=900 delay=0.3 mix=45 filton=1 filttype=1 filtcut=120 filtres=38 filtvar=20 filtcut~1:0.52 lfo1mode=7 diston=1 disttype=0 distdrive=10 distout=-6 distmix=70 order=1023 lfo1smooth=5 output=-2.63 curve1=0,0,0.4;0.45,1,-0.35;1,0,0" },
+        { "Triplet Wub", "rate=0 notches=4 freq=500 pinch=1 delay=0.4 mix=60 freq~1:0.25 filton=1 filttype=1 filtcut=120 filtres=45 filtvar=30 filtcut~1:0.5 lfo1mode=8 lfo1smooth=5 diston=1 disttype=2 distdrive=12 distout=-7 distmix=60 order=1023 output=-3.29 curve1=0,0,0.4;0.45,1,-0.35;1,0,0" },
+        { "Half-Time Lurch", "rate=0.08 notches=5 freq=600 pinch=0.9 delay=0.7 stack=1.5 mix=70 filton=1 filttype=1 filtcut=130 filtres=30 filtvar=35 filtcut~1:0.66 lfo1mode=5 lfo1smooth=6 otton=1 ottmix=30 output=3.41 curve1=0,0,0.45;0.55,1,0;0.72,0.35,0;0.85,0.7,0;1,0,0" },
+        { "Growl Talker", "rate=0 notches=6 freq=350 pinch=2.2 delay=0.35 stack=2 wetgain=3 freq~1:0.42 phase~1:0.35 pinch~2:0.2 lfo1mode=7 lfo2mode=4 bandon=1 bandlo=110 bandhi=14000 filton=1 filttype=1 filtcut=230 filtres=35 filtvar=20 filtcut~1:0.45 diston=1 disttype=2 distdrive=16 distout=-8 otton=1 ottmix=45 output=-2.57 curve1=0,0,0.2;0.3,1,0;0.5,0.35,0;0.68,0.8,-0.2;1,0,0 curve2=0,0,-0.2;0.25,0.5,0.2;0.5,1,-0.2;0.75,0.5,0.2;1,0,0" },
+        { "Yoi Yoi", "rate=0 notches=8 freq=260 pinch=1.7 delay=0.2 stack=2 wetgain=3 fbamount=42 fbdelay=0.9 freq~1:0.5 lfo1mode=9 lfo1smooth=5 bandon=1 bandlo=100 bandhi=16000 filton=1 filttype=1 filtcut=250 filtres=25 filtcut~1:0.5 diston=1 disttype=0 distdrive=14 distout=-7 otton=1 ottmix=40 output=-2.27 curve1=0,0,0.35;0.5,1,0;0.65,0.85,-0.2;1,0,0" },
+        { "Accelerator", "rate=0 notches=4 freq=450 delay=0.4 mix=55 freq~1:0.3 filton=1 filttype=1 filtcut=120 filtres=40 filtvar=25 filtcut~1:0.52 lfo1mode=4 lfo1smooth=4 diston=1 disttype=0 distdrive=12 distout=-6 order=1023 output=-5.34 curve1=0,0,0.35;0.125,1,-0.35;0.25,0,0.35;0.375,1,-0.35;0.5,0,0.35;0.5625,1,-0.35;0.625,0,0.35;0.6875,1,-0.35;0.75,0,0.35;0.78125,1,-0.35;0.8125,0,0.35;0.84375,1,-0.35;0.875,0,0.35;0.90625,1,-0.35;0.9375,0,0.35;0.96875,1,-0.35;1,0,0.35" },
+        { "Riddim Swamp", "rate=0 notches=10 freq=420 pinch=1.3 delay=0.8 stack=2 wetgain=3 fbamount=35 fbdelay=2.4 fbinvert=1 phase~1:0.5 freq~1:0.22 lfo1mode=8 lfo1smooth=7 bandon=1 bandlo=120 bandhi=12000 filton=1 filttype=1 filtcut=260 filtres=20 filtcut~1:0.5 diston=1 disttype=1 distdrive=12 distout=-9 distmix=70 otton=1 ottmix=50 output=0.73 curve1=0,1,0;0.42,1,0;0.5,0.1,0;0.9,0.1,0;1,1,0" },
+        { "Metal Screech", "rate=0.6 stretch=900 stack=3 notches=7 freq=1400 pinch=1.5 delay=1.1 fbamount=50 fbdelay=0.7 wetgain=5 bandon=1 bandlo=140 bandhi=16000 stretch~1:0.3 freq~1:0.3 fbdelay~2:0.18 lfo1mode=7 lfo2mode=3 diston=1 disttype=1 distdrive=14 distout=-9 otton=1 ottmix=50 ottstack=1 filton=1 filttype=1 filtcut=600 filtres=30 filtcut~1:0.45 order=1023 eqon=1 eq2type=4 eq2freq=11000 output=-0.67 curve1=0,0.2,0;0.12,1,-0.3;0.5,0.3,0;0.62,0.8,-0.2;1,0.2,0 curve2=0,0,-0.2;0.25,0.5,0.2;0.5,1,-0.2;0.75,0.5,0.2;1,0,0" },
+        { "Dungeon 140", "rate=0.05 notches=4 freq=380 pinch=0.7 delay=1.5 spread=35 mix=50 bandon=1 bandlo=120 bandhi=18000 filton=1 filttype=1 filtcut=120 filtres=18 filtvar=15 filtcut~1:0.42 lfo1mode=6 lfo1smooth=9 diston=1 disttype=2 distdrive=8 distout=-4 distmix=45 order=1023 output=-1.90 curve1=0,0,-0.2;0.25,0.5,0.2;0.5,1,-0.2;0.75,0.5,0.2;1,0,0" },
+        { "Robot Chatter", "rate=0 notches=9 freq=700 pinch=2.4 delay=1.8 stack=2 wetgain=3 phase~1:0.9 freq~2:0.3 lfo1mode=5 lfo2mode=7 lfo1smooth=3 bandon=1 bandlo=110 bandhi=15000 filton=1 filttype=1 filtcut=300 filtres=45 filtvar=15 filtcut~1:0.5 diston=1 disttype=5 distdrive=12 distout=0 distmix=35 otton=1 ottmix=40 output=0.06 curve1=0,0.1,0;0.125,0.1,0;0.125,0.8,0;0.25,0.8,0;0.25,0.35,0;0.375,0.35,0;0.375,1,0;0.5,1,0;0.5,0,0;0.625,0,0;0.625,0.6,0;0.75,0.6,0;0.75,0.25,0;0.875,0.25,0;0.875,0.9,0;1,0.9,0 curve2=0,1,-0.3;1,0,0" },
+        { "Laser Drop", "rate=0 notches=14 freq=250 pinch=1.1 delay=0.15 stack=2 wetgain=2 fbamount=48 fbdelay=0.5 freq~1:0.62 fbdelay~1:0.25 lfo1mode=5 lfo1trig=2 lfo1smooth=2 bandon=1 bandlo=90 bandhi=18000 filton=1 filttype=1 filtcut=200 filtres=30 filtcut~1:0.62 diston=1 disttype=0 distdrive=8 distout=-6 output=0.50 curve1=0,1,-0.35;1,0,0" },
+        { "Reese Grinder", "rate=0.35 notches=8 freq=650 pinch=0.8 delay=1.1 spread=100 stack=2 wetgain=3 fbamount=25 fbdelay=3.1 bandon=1 bandlo=130 bandhi=14000 freq~1:0.2 lfo1mode=3 filton=1 filttype=1 filtcut=700 filtres=12 filtcut~2:0.4 lfo2mode=4 diston=1 disttype=2 distdrive=16 distout=-8 distmix=80 otton=1 ottmix=45 order=1203 output=-0.73 curve1=0,0,-0.2;0.25,0.5,0.2;0.5,1,-0.2;0.75,0.5,0.2;1,0,0 curve2=0,0,-0.2;0.25,0.5,0.2;0.5,1,-0.2;0.75,0.5,0.2;1,0,0" } };
     return p;
 }
 
@@ -496,7 +509,8 @@ void Processor::setCurrentProgram (int i)
             continue;
         }
         const auto k = tok.upToFirstOccurrenceOf ("=", false, false), v = tok.fromFirstOccurrenceOf ("=", false, false);
-        if (k.startsWith ("shape")) setCurve (juce::jlimit (1, 4, k.getTrailingIntValue()) - 1, Curve::preset (v.getIntValue()));
+        if (k.startsWith ("curve")) setCurve (juce::jlimit (1, 4, k.getTrailingIntValue()) - 1, Curve::fromString (v));
+        else if (k.startsWith ("shape")) setCurve (juce::jlimit (1, 4, k.getTrailingIntValue()) - 1, Curve::preset (v.getIntValue()));
         else if (k == "order") setFxOrder ({ v[0] - '0', v[1] - '0', v[2] - '0', v[3] - '0' });
         else if (const int p = indexOf (k); p >= 0) setParam (p, v.getFloatValue());
         else jassertfalse;
