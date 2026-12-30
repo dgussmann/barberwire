@@ -1,0 +1,7 @@
+BARBERWIRE - INSTALL
+
+Quit your DAW first (Cmd+Q). Then in Terminal (change the path if needed):
+
+  xattr -dr com.apple.quarantine ~/Downloads/Barberwire && ~/Downloads/Barberwire/Install.command
+
+Reopen your DAW. Barberwire is an audio effect, listed under dgussmann.

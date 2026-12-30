@@ -1,0 +1,63 @@
+name: Build macOS (Apple Silicon)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DBW_BUILD_TESTS=ON
+
+      - name: Build plugin (VST3, AU) and self-test
+        run: cmake --build build --config Release -j 4
+
+      - name: Run self-test
+        run: "$(find build -name BarberwireTests -type f | head -1)"
+
+      - name: Sign (ad-hoc) and package
+        run: |
+          DIST="dist/Barberwire"
+          mkdir -p "$DIST"
+          ART="build/Barberwire_artefacts/Release"
+          cp -R "$ART"/VST3/*.vst3 "$DIST/"
+          cp -R "$ART"/AU/*.component "$DIST/"
+          for b in "$DIST"/*.vst3 "$DIST"/*.component; do codesign --force --deep --sign - "$b"; done
+          cp packaging/Install.command packaging/HOW-TO-INSTALL.txt "$DIST/"
+          chmod +x "$DIST/Install.command"
+          file "$DIST/Barberwire.vst3/Contents/MacOS/Barberwire"
+          (cd dist && ditto -c -k --keepParent "Barberwire" "Barberwire-macOS-arm64.zip")
+
+      - name: Validate Audio Unit
+        continue-on-error: true
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "dist/Barberwire"/*.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -v aumf Bwr1 Dgsm | tail -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Barberwire-macOS-arm64
+          path: dist/Barberwire-macOS-arm64.zip
+          retention-days: 90
+
+      - name: Publish as the "latest" release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest dist/Barberwire-macOS-arm64.zip \
+            --title "Barberwire (latest build)" \
+            --notes "Apple Silicon build of commit ${GITHUB_SHA::7}." --target "$GITHUB_SHA"
